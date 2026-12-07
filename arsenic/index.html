@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLS Arsenic XANES Explorer</title>
+<meta name="claude:search" content="Interactive explorer for arsenic K-edge XANES reference spectra from the Canadian Light Source XAS Database: 139 transmission spectra of 38 arsenic compounds, normalized here. Search the library, overlay or stack up to eight spectra, switch to derivatives, align spectra on E0, zoom the energy axis, read E0 and white-line positions, and see authors, DOI and licence for each spectrum. It can also overlay a pasted spectrum and run a quick linear combination fit. A spectral library viewer with a sidebar list and a line chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: instrument-panel layout. Library rail on the left, one large plot, tables and notes below. Neutral surfaces; colour is reserved for spectra. */
+:root{--bg:#f3f4f6;--panel:#fff;--ink:#191919;--ink2:#5f6368;--line:#e1e3e7;--grid:#eceef1;--accent:#1b3a5c;--accent-ink:#fff;--note-bg:#fff5dc;--note-ink:#6b4a00;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;
+--sans:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111213;--panel:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#2f3033;--grid:#262729;--accent:#9cc2ee;--accent-ink:#0f1b2a;--note-bg:#2a2414;--note-ink:#f0c674;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111213;--panel:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#2f3033;--grid:#262729;--accent:#9cc2ee;--accent-ink:#0f1b2a;--note-bg:#2a2414;--note-ink:#f0c674;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans)}
+a{color:inherit;text-underline-offset:2px}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+sub,sup{font-size:.72em;line-height:0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding:22px 24px 14px;display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end;justify-content:space-between}
+.top h1{font-size:24px;font-weight:600;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.top p{margin:4px 0 0;color:var(--ink2);max-width:72ch}
+.facts{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;color:var(--ink2);font-size:13px}
+.facts b{color:var(--ink);font-weight:500;font-family:var(--mono)}
+</style>
+<header class="top">
+  <div>
+    <h1>CLS Arsenic XANES Explorer</h1>
+    <p>Arsenic K-edge reference spectra from the <a href="https://xasdb.lightsource.ca/">Canadian Light Source XAS Database</a>, normalized here. Pick spectra on the left to compare them. <a href="../">XANES Explorer home</a>.</p>
+  </div>
+  <ul class="facts">
+    <li><b id="f-n">139</b> spectra of <b id="f-c">38</b> compounds</li>
+    <li>all <b>transmission</b></li>
+    <li id="f-fac">CLS <b>92</b>, SSRL <b>26</b>, ESRF <b>11</b>, NSLS-II <b>10</b></li>
+  </ul>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;padding:0 24px 32px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.lib{position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden}
+.lib-head{padding:12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
+.lib-head input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--bg)}
+.seg button{border:0;background:none;padding:5px 10px;font-size:13px;cursor:pointer;color:var(--ink2);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.lib-list{overflow:auto;padding:4px 0 10px}
+.grp{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:14px 12px 2px;font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
+.grp button{white-space:nowrap}
+.grp button,.more{border:0;background:none;color:var(--ink2);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;text-transform:none;letter-spacing:0}
+.cmp{padding:9px 12px 2px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.cmp b{font-weight:500}
+.cmp span{font-size:12.5px;color:var(--ink2);overflow-wrap:anywhere}
+.more{display:block;margin:2px 12px 4px 35px}
+.row{display:grid;grid-template-columns:14px 64px minmax(0,1fr);gap:9px;align-items:center;width:100%;padding:4px 12px;border:0;background:none;text-align:left;cursor:pointer}
+.row:hover{background:var(--bg)}
+.row[aria-pressed="true"]{background:var(--bg)}
+.dot{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink2);opacity:.45}
+.row[aria-pressed="true"] .dot{border:0;opacity:1}
+.spark{display:block;width:64px;height:24px}
+.spark path{fill:none;stroke:var(--ink2);stroke-width:1.2}
+.row[aria-pressed="true"] .spark path{stroke:var(--ink)}
+.rl{display:block;font-size:13.5px;line-height:1.25}
+.rf{display:block;font-size:12px;color:var(--ink2);line-height:1.3;overflow-wrap:anywhere}
+.lib-empty{padding:16px 12px;color:var(--ink2)}
+.limit{margin:8px 12px 0;padding:8px 10px;border-radius:7px;background:var(--note-bg);color:var(--note-ink);font-size:13px}
+main{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr);padding:0 16px 24px}.lib{position:static;max-height:440px}.top{padding:18px 16px 12px}}
+</style>
+<div class="app">
+<aside class="card lib" aria-label="Spectrum library">
+  <div class="lib-head">
+    <input id="q" type="search" placeholder="Search compound, formula, beamline, ID…" aria-label="Search the library">
+    <div class="seg" id="facSeg" role="group" aria-label="Facility"></div>
+  </div>
+  <div id="limit" class="limit" hidden>Eight spectra is the limit for one plot. Remove one to add another.</div>
+  <div class="lib-list" id="list"><div class="lib-empty">Loading spectra…</div></div>
+</aside>
+
+<main>
+<style>
+.plot{padding:14px 14px 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
+.bar label{font-size:12px;color:var(--ink2);display:flex;flex-direction:column;gap:3px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:5px 10px;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--ink2)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chart{position:relative;touch-action:pan-y;user-select:none}
+.chart svg{display:block;width:100%}
+.chart text{font:12px var(--mono);fill:var(--ink2)}
+.chart .axl{font:13px var(--sans);fill:var(--ink)}
+.chart .dl{font:500 12.5px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.14);min-width:230px;z-index:2}
+.tip h4{margin:0 0 4px;font:500 12.5px var(--mono)}
+.tip div{display:grid;grid-template-columns:14px 1fr auto;gap:6px;align-items:center}
+.sw{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px;background:var(--bg)}
+.chip button{border:0;background:none;cursor:pointer;color:var(--ink2);padding:0 6px;font-size:15px;line-height:1}
+.chip .name,.name{border:0;background:none;cursor:pointer;padding:0;font-size:13px;text-align:left}
+.hint{color:var(--ink2);font-size:12.5px;margin:8px 0 0}
+</style>
+<section class="card plot" aria-label="Spectrum plot">
+  <div class="bar">
+    <label>Signal<div class="seg" id="sigSeg" role="group"></div></label>
+    <label>Scale<div class="seg" id="scaleSeg" role="group"></div></label>
+    <label>Energy axis<div class="seg" id="eaxSeg" role="group"></div></label>
+    <label>Layout<div class="seg" id="laySeg" role="group"></div></label>
+    <label id="gapWrap" hidden>Spacing<input id="gap" type="range" min="0.2" max="1.6" step="0.1" value="0.7"></label>
+    <label>Smoothing<div class="seg" id="smSeg" role="group"></div></label>
+    <label>Energy window<div class="seg" id="winSeg" role="group"></div></label>
+  </div>
+  <div class="chart" id="chart"><svg id="svg" height="440" role="img" aria-label="Arsenic K-edge XANES spectra of the selected compounds"></svg><div class="tip" id="tip" hidden></div></div>
+  <div class="legend" id="legend"></div>
+  <p class="hint">Drag across the plot to zoom the energy axis. Double-click to reset. The dashed line marks 11867 eV, the tabulated arsenic K-edge. Energies are as deposited: the same compound can sit a few eV apart on different beamlines, so use the E0-aligned axis to compare shapes.</p>
+</section>
+
+<style>
+.sec{padding:14px 16px}
+.sec h2{font-size:15px;font-weight:600;margin:0 0 8px}
+.sec h2 small{font-weight:400;color:var(--ink2);font-size:13px;margin-left:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{text-align:left;font-weight:500;color:var(--ink2);font-size:12px;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right}
+tr:last-child td{border-bottom:0}
+</style>
+<section class="card sec" aria-label="Plotted spectra">
+  <h2>Plotted spectra <small>E0 and white-line values are measured here from the data, not taken from CLS</small></h2>
+  <div class="scroll"><table><thead><tr><th></th><th>Spectrum</th><th>Formula as listed</th><th>Beamline</th><th>Temperature</th><th class="num">E0 (eV)</th><th class="num">White line (eV)</th><th class="num">Height</th><th class="num">Points</th><th>Source</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
+  <p class="hint"><button class="btn" id="copy">Copy plotted data as CSV</button> <span id="copyMsg"></span></p>
+  <textarea id="csvOut" hidden rows="5" style="width:100%;margin-top:8px;font:12px var(--mono)" aria-label="CSV of plotted data"></textarea>
+</section>
+
+<style>
+.detail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 22px;margin:10px 0 0}
+.detail dt{font-size:12px;color:var(--ink2)}
+.detail dd{margin:0;overflow-wrap:anywhere}
+.dh{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.dh h2{margin:0}
+.dh .f{color:var(--ink2)}
+.note{margin:12px 0 0;padding:9px 12px;border-radius:8px;background:var(--note-bg);color:var(--note-ink);font-size:13.5px}
+.note b{font-weight:600}
+</style>
+<section class="card sec detail" id="detail" aria-label="Spectrum details"></section>
+
+<style>
+.fit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.fit-grid textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:8px;font:12px var(--mono)}
+.fit-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.fit-row input[type=number]{width:84px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.fit-row label{font-size:13px;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.muted{color:var(--ink2);font-size:13.5px;max-width:68ch}
+@media (max-width:760px){.fit-grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="card sec" aria-label="Your spectrum">
+  <h2>Compare your own spectrum <small>stays in this browser tab</small></h2>
+  <div class="fit-grid">
+    <div>
+      <textarea id="udata" placeholder="Paste two columns: energy (eV) and normalized absorption. Header and comment lines are ignored." aria-label="Your spectrum, two columns"></textarea>
+      <div class="fit-row">
+        <input type="file" id="ufile" accept=".dat,.txt,.csv,.xmu,.nor,.xdi,text/plain" aria-label="Open a two-column text file">
+      </div>
+      <div class="fit-row">
+        <label>Energy shift (eV) <input type="number" id="ushift" step="0.1" value="0"></label>
+        <button class="btn" id="udemo">Load a synthetic demo mixture</button>
+        <button class="btn" id="uclear">Clear</button>
+      </div>
+      <p class="muted" id="umsg">Your spectrum should already be normalized and flattened (pre-edge near 0, post-edge near 1). Check its energy calibration against the references you fit with, and use the shift if needed.</p>
+    </div>
+    <div>
+      <div class="fit-row" style="margin-top:0"><button class="btn primary" id="fitBtn">Fit with the plotted references</button></div>
+      <div id="fitOut" class="muted" style="margin-top:10px">Linear combination fit over the energy window shown in the plot, with non-negative weights that are not forced to sum to 1. This is a quick look. Use Athena or Larch for fits you report.</div>
+    </div>
+  </div>
+</section>
+
+<style>
+.about p,.about li{max-width:78ch}
+.about ul{margin:6px 0 0;padding-left:20px}
+.about li{margin:4px 0}
+</style>
+<section class="card sec about" aria-label="About the data">
+  <h2>About the data</h2>
+  <ul>
+    <li>All 139 arsenic K-edge spectra listed in the <a href="https://xasdb.lightsource.ca/">CLS XAS Database</a> (version 1.9.3) were exported as XDI files on 7 December 2026. They cover 38 compounds and were measured in transmission at CLS, SSRL, ESRF and NSLS-II between 1997 and 2024. Compound names and formulas are shown as CLS lists them. The five groups in the library are added here for browsing.</li>
+    <li>Every file is marked CC BY 4.0. Authors, affiliation and DOI are shown with each spectrum. The spectra are modified here by normalization and rounding; get the measured files from CLS by searching for the spectrum ID.</li>
+    <li>Normalization, done here on the transmission μ(E) column: E0 is the maximum of the first derivative between 11855 and 11885 eV after 5-point smoothing. A straight line fitted from the first point to E0 − 30 eV is subtracted. A quadratic is fitted from E0 + 100 eV to the last point, the edge step is the difference of the two fits at E0, and the spectrum is flattened above E0 with the post-edge curve. Values are rounded to 0.0001; energies are kept to 0.001 eV.</li>
+    <li>No energy recalibration is applied. E0 for one compound can differ by several eV between beamlines; for dimethylarsinic acid it runs from 11867.4 to 11873.5 eV. Most files (135 of 139) carry a reference channel, which is not used here. Check calibration before comparing absolute edge positions or fitting.</li>
+    <li>Derivatives use central differences on the measured energy grid. Smoothing is Savitzky–Golay, quadratic, applied before the derivative. White-line position is the maximum between 11860 and 11890 eV refined with a three-point parabola.</li>
+  </ul>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+"use strict";
+const GROUPS=[["AsV","Arsenates and As(V) oxide"],["AsIII","Arsenites and As(III) oxides"],["Sulfide","Sulfides and sulfosalts"],["Arsenide","Arsenides, sulfarsenides and As metal"],["Organic","Organoarsenic compounds"]];
+const FACS=["CLS","SSRL","ESRF","NSLS-II"], EDGE=11867;
+const WINS={abs:{full:[11630,13000],xanes:[11850,11930],wl:[11860,11885]},rel:{full:[-240,1140],xanes:[-20,60],wl:[-8,18]}};
+const S={pins:new Map(),focus:null,sig:"mu",scale:"pub",eax:"abs",lay:"overlay",sm:0,gap:0.7,win:"xanes",xwin:[11850,11930],q:"",fac:"all",open:new Set(),user:null,fit:null};
+let DB=[],BY={},CMP={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const chem=s=>esc(s).replace(/([A-Za-z\)])(\d+)/g,"$1<sub>$2</sub>");
+const col=slot=>"var(--s"+(slot+1)+")";
+
+/* ---------- numerics ---------- */
+function whiteLine(x,y){let k=-1;for(let i=1;i<x.length-1;i++){if(x[i]<11860||x[i]>11890)continue;if(k<0||y[i]>y[k])k=i;}
+  if(k<1)return null;const a=x[k-1]-x[k],c=x[k+1]-x[k],ya=y[k-1],yb=y[k],yc=y[k+1];
+  /* parabola through the maximum and its two neighbours, x measured from the maximum */
+  const A=((ya-yb)/a-(yc-yb)/c)/(a-c),B=(ya-yb)/a-A*a;
+  if(!(A<0))return{pos:x[k],height:yb};const xv=-B/(2*A);return{pos:x[k]+xv,height:yb-B*B/(4*A)};}
+const SG={5:[-3,12,17,12,-3].map(v=>v/35),9:[-21,14,39,54,59,54,39,14,-21].map(v=>v/231)};
+function smooth(y,n){if(!n)return y;const c=SG[n],h=(n-1)/2,o=Float64Array.from(y);for(let i=h;i<y.length-h;i++){let s=0;for(let j=-h;j<=h;j++)s+=c[j+h]*y[i+j];o[i]=s;}return o;}
+function deriv(x,y){const n=x.length,d=new Float64Array(n);for(let i=1;i<n-1;i++)d[i]=(y[i+1]-y[i-1])/(x[i+1]-x[i-1]);d[0]=(y[1]-y[0])/(x[1]-x[0]);d[n-1]=(y[n-1]-y[n-2])/(x[n-1]-x[n-2]);return d;}
+function edgeE0(x,y){const d=deriv(x,smooth(y,5));let k=-1;for(let i=0;i<x.length;i++){if(x[i]<11855||x[i]>11885)continue;if(k<0||d[i]>d[k])k=i;}return k<0?null:x[k];}
+function transform(x,y,peak){let v=y;if(S.scale==="peak"&&peak)v=Float64Array.from(y,t=>t/peak);v=smooth(v,S.sm);if(S.sig!=="mu")v=deriv(x,v);if(S.sig==="d2")v=deriv(x,v);return v;}
+function interp(x,y,t){if(t<x[0]||t>x[x.length-1])return NaN;let lo=0,hi=x.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(x[m]<=t)lo=m;else hi=m;}const f=(t-x[lo])/(x[hi]-x[lo]);return y[lo]+f*(y[hi]-y[lo]);}
+function nearest(x,t){let lo=0,hi=x.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(x[m]<=t)lo=m;else hi=m;}return t-x[lo]<x[hi]-t?lo:hi;}
+function solve(A,b){const n=b.length,M=A.map((r,i)=>r.concat(b[i]));for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;if(Math.abs(M[p][i])<1e-12)return null;[M[i],M[p]]=[M[p],M[i]];for(let r=i+1;r<n;r++){const f=M[r][i]/M[i][i];for(let c=i;c<=n;c++)M[r][c]-=f*M[i][c];}}
+  const x=new Array(n);for(let i=n-1;i>=0;i--){let s=M[i][n];for(let c=i+1;c<n;c++)s-=M[i][c]*x[c];x[i]=s/M[i][i];}return x;}
+/* Non-negative least squares by exhaustive search over supports (at most 8 components). */
+function nnls(cols,b){const n=cols.length,m=b.length,G=cols.map(a=>cols.map(c=>{let s=0;for(let i=0;i<m;i++)s+=a[i]*c[i];return s;})),h=cols.map(a=>{let s=0;for(let i=0;i<m;i++)s+=a[i]*b[i];return s;});
+  let bb=0;for(let i=0;i<m;i++)bb+=b[i]*b[i];let best={w:new Array(n).fill(0),rss:bb};
+  for(let mask=1;mask<(1<<n);mask++){const idx=[];for(let j=0;j<n;j++)if(mask>>j&1)idx.push(j);const x=solve(idx.map(i=>idx.map(j=>G[i][j])),idx.map(i=>h[i]));if(!x||x.some(v=>v<0))continue;
+    let rss=bb;idx.forEach((i,a)=>{rss-=2*x[a]*h[i];idx.forEach((j,c)=>{rss+=x[a]*x[c]*G[i][j];});});if(rss<best.rss){const w=new Array(n).fill(0);idx.forEach((i,a)=>w[i]=x[a]);best={w,rss};}}
+  return{w:best.w,rss:Math.max(best.rss,0),tss:bb};}
+function niceStep(range,target){const raw=range/target,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p;}
+function fmtTick(v,step){const d=Math.max(0,-Math.floor(Math.log10(step)+1e-9));return v.toFixed(Math.min(d,5));}
+
+/* ---------- series ---------- */
+const pinned=()=>[...S.pins.entries()].sort((a,b)=>a[1]-b[1]);
+function activeSeries(){const rel=S.eax==="rel",out=[];pinned().forEach(([id,slot])=>{const r=BY[id];out.push({id,label:r.label,color:col(slot),x:rel?r.xr:r.x,y:transform(r.x,r.y,r.wl?r.wl.height:1),w:2});});
+  if(S.user){const u=S.user;if(!rel||u.e0!==null){const ux=rel?Float64Array.from(u.x,v=>v-u.e0):u.x;out.push({id:"_user",label:u.label,color:"var(--ink)",x:ux,y:transform(u.x,u.y,u.peak),w:2.4});
+    if(S.fit&&!rel)out.push({id:"_fit",label:"Fit",color:"var(--ink2)",x:S.fit.x,y:transform(S.fit.x,S.fit.y,u.peak),w:1.8,dash:"5 4"});}}
+  return out;}
+function yLabel(){const base=S.sig==="mu"?(S.scale==="peak"?"Absorption ÷ white-line height":"Normalized absorption"):S.sig==="d1"?"dμ/dE (eV⁻¹)":"d²μ/dE² (eV⁻²)";return base+(S.lay==="stack"?", offset for clarity":"");}
+
+/* ---------- chart ---------- */
+let G=null;
+function draw(){const wrap=$("chart"),svg=$("svg"),W=Math.max(320,wrap.clientWidth),H=W<560?330:440,m={l:62,r:26,t:20,b:44},pw=W-m.l-m.r,ph=H-m.t-m.b,rel=S.eax==="rel";
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);svg.setAttribute("height",H);
+  const [x0,x1]=S.xwin,ser=activeSeries(),sx=v=>m.l+(v-x0)/(x1-x0)*pw;
+  let html='<defs><clipPath id="cp"><rect x="'+m.l+'" y="'+m.t+'" width="'+pw+'" height="'+ph+'"/></clipPath></defs>';
+  if(!ser.length){svg.innerHTML=html+'<text class="axl" x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle">Pick a spectrum from the library to plot it.</text>';G=null;return;}
+  const rng=ser.map(s=>{let lo=Infinity,hi=-Infinity;for(let i=0;i<s.x.length;i++){if(s.x[i]<x0||s.x[i]>x1)continue;if(s.y[i]<lo)lo=s.y[i];if(s.y[i]>hi)hi=s.y[i];}return isFinite(lo)?[lo,hi]:[0,1];});
+  let y0,y1,off=ser.map(()=>0);
+  if(S.lay==="stack"){const step=S.gap*Math.max(...rng.map(r=>r[1]-r[0]));const n=ser.filter(s=>s.id!=="_fit").length;let k=0;ser.forEach((s,i)=>{if(s.id==="_fit"){off[i]=off[i-1];}else{off[i]=(n-1-k)*step;k++;}});
+    y0=Math.min(...rng.map((r,i)=>r[0]+off[i]));y1=Math.max(...rng.map((r,i)=>r[1]+off[i]));}
+  else{y0=Math.min(0,...rng.map(r=>r[0]));y1=Math.max(...rng.map(r=>r[1]));}
+  const pad=(y1-y0)*0.05||1;y0-=pad;y1+=pad*(S.lay==="stack"?2.2:1);const sy=v=>m.t+(1-(v-y0)/(y1-y0))*ph;
+  const xs=niceStep(x1-x0,W<560?5:9),ys=niceStep(y1-y0,6);
+  for(let v=Math.ceil(x0/xs)*xs;v<=x1+1e-9;v+=xs){const X=sx(v);html+='<line x1="'+X+'" x2="'+X+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="var(--grid)"/><text x="'+X+'" y="'+(m.t+ph+17)+'" text-anchor="middle">'+fmtTick(Math.abs(v)<xs/1e3?0:v,xs)+'</text>';}
+  if(S.lay!=="stack")for(let v=Math.ceil(y0/ys)*ys;v<=y1+1e-9;v+=ys){const Y=sy(v);html+='<line x1="'+m.l+'" x2="'+(m.l+pw)+'" y1="'+Y+'" y2="'+Y+'" stroke="'+(Math.abs(v)<ys/1e3?"var(--ink2)":"var(--grid)")+'" stroke-width="'+(Math.abs(v)<ys/1e3?0.8:1)+'"/><text x="'+(m.l-8)+'" y="'+(Y+4)+'" text-anchor="end">'+fmtTick(Math.abs(v)<ys/1e3?0:v,ys)+'</text>';}
+  html+='<rect x="'+m.l+'" y="'+m.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="var(--line)"/>';
+  const ref=rel?0:EDGE;if(x0<ref&&x1>ref){const X=sx(ref);html+='<line x1="'+X+'" x2="'+X+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="var(--ink2)" stroke-dasharray="3 4" stroke-width="1"/><text x="'+(X-5)+'" y="'+(m.t+13)+'" text-anchor="end">'+(rel?"E0":EDGE+" eV")+'</text>';}
+  html+='<text class="axl" x="'+(m.l+pw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+(rel?"Energy relative to E0 (eV)":"Energy (eV)")+'</text><text class="axl" transform="translate(15 '+(m.t+ph/2)+') rotate(-90)" text-anchor="middle">'+esc(yLabel())+'</text><g clip-path="url(#cp)">';
+  const padx=(x1-x0)*0.01+1;
+  ser.forEach((s,i)=>{let d="",pen=false;for(let k=0;k<s.x.length;k++){if(s.x[k]<x0-padx||s.x[k]>x1+padx)continue;d+=(pen?"L":"M")+sx(s.x[k]).toFixed(1)+" "+sy(s.y[k]+off[i]).toFixed(1);pen=true;}
+    if(d)html+='<path d="'+d+'" fill="none" stroke="'+s.color+'" stroke-width="'+s.w+'" stroke-linejoin="round" stroke-linecap="round"'+(s.dash?' stroke-dasharray="'+s.dash+'"':'')+'/>';});
+  html+='</g>';
+  if(S.lay==="stack")ser.forEach((s,i)=>{if(s.id==="_fit")return;const t=Math.min(x1,s.x[s.x.length-1]),k=nearest(s.x,t),Y=sy(s.y[k]+off[i])-8;html+='<text class="dl" x="'+(m.l+pw-8)+'" y="'+Math.max(m.t+12,Y)+'" text-anchor="end">'+esc(s.label)+'</text>';});
+  html+='<g id="hov"></g><rect id="sel" y="'+m.t+'" height="'+ph+'" fill="var(--accent)" opacity=".12" width="0"/>';
+  svg.innerHTML=html;G={W,H,m,pw,ph,x0,x1,sx,sy,ser,off};}
+function hover(px){const tip=$("tip"),g=document.getElementById("hov");if(!G||!g){return;}const {m,pw,ph,x0,x1,sx,sy,ser,off}=G;
+  if(px<m.l||px>m.l+pw){g.innerHTML="";tip.hidden=true;return;}const e=x0+(px-m.l)/pw*(x1-x0);
+  let h='<line x1="'+px+'" x2="'+px+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="var(--ink2)" stroke-width="1"/>',rows="";
+  const dec=S.sig==="mu"?3:4;
+  ser.forEach((s,i)=>{if(e<s.x[0]-1||e>s.x[s.x.length-1]+1)return;const k=nearest(s.x,e),Y=sy(s.y[k]+off[i]);if(Y>=m.t&&Y<=m.t+ph)h+='<circle cx="'+sx(s.x[k])+'" cy="'+Y+'" r="4.5" fill="'+s.color+'" stroke="var(--panel)" stroke-width="2"/>';
+    rows+='<div><span class="sw" style="background:'+s.color+'"></span><span>'+esc(s.label)+'</span><span class="num">'+s.y[k].toFixed(dec)+'</span></div>';});
+  g.innerHTML=h;tip.innerHTML='<h4>'+e.toFixed(1)+(S.eax==="rel"?" eV from E0":" eV")+'</h4>'+rows;tip.hidden=false;
+  const tw=tip.offsetWidth,left=px;tip.style.left=(left+tw+24>$("chart").clientWidth?left-tw-14:left+14)+"px";tip.style.top=(m.t+6)+"px";}
+function setWin(k){S.win=k;S.xwin=WINS[S.eax][k].slice();S.fit=null;}
+function bindChart(){const c=$("chart");let down=null;const px=ev=>{const r=$("svg").getBoundingClientRect();return(ev.clientX-r.left)*(G?G.W/r.width:1);};
+  c.addEventListener("pointermove",ev=>{if(!G)return;const x=px(ev);if(down!==null){const a=Math.max(G.m.l,Math.min(down,x)),b=Math.min(G.m.l+G.pw,Math.max(down,x));const sel=document.getElementById("sel");sel.setAttribute("x",a);sel.setAttribute("width",Math.max(0,b-a));$("tip").hidden=true;}else hover(x);});
+  c.addEventListener("pointerdown",ev=>{if(!G||ev.button)return;down=px(ev);});
+  window.addEventListener("pointerup",ev=>{if(down===null||!G){down=null;return;}const x=px(ev),a=Math.min(down,x),b=Math.max(down,x);down=null;if(b-a>10){const inv=p=>G.x0+(Math.max(G.m.l,Math.min(G.m.l+G.pw,p))-G.m.l)/G.pw*(G.x1-G.x0);const lo=inv(a),hi=inv(b);if(hi-lo>2){S.xwin=[lo,hi];S.win="custom";S.fit=null;renderAll();return;}}const sel=document.getElementById("sel");if(sel)sel.setAttribute("width",0);});
+  c.addEventListener("pointerleave",()=>{const g=document.getElementById("hov");if(g)g.innerHTML="";$("tip").hidden=true;});
+  c.addEventListener("dblclick",()=>{setWin("full");renderAll();});
+  new ResizeObserver(()=>draw()).observe(c);}
+
+/* ---------- controls ---------- */
+function seg(id,opts,get,set){const el=$(id);el.innerHTML=opts.map(o=>'<button type="button" data-v="'+o[0]+'" aria-pressed="'+(get()===o[0])+'">'+o[1]+'</button>').join("");
+  el.onclick=ev=>{const b=ev.target.closest("button");if(!b)return;let v=b.dataset.v;if(/^\d+$/.test(v))v=+v;set(v);renderAll();};}
+function controls(){seg("facSeg",[["all","All"]].concat(FACS.map(f=>[f,f])),()=>S.fac,v=>S.fac=v);
+  seg("sigSeg",[["mu","μ(E)"],["d1","1st derivative"],["d2","2nd derivative"]],()=>S.sig,v=>S.sig=v);
+  seg("scaleSeg",[["pub","Edge step = 1"],["peak","White line = 1"]],()=>S.scale,v=>S.scale=v);
+  seg("eaxSeg",[["abs","As deposited"],["rel","Aligned on E0"]],()=>S.eax,v=>{if(v!==S.eax){S.eax=v;setWin(S.win==="custom"?"xanes":S.win);}});
+  seg("laySeg",[["overlay","Overlay"],["stack","Stacked"]],()=>S.lay,v=>S.lay=v);
+  seg("smSeg",[[0,"Off"],[5,"5 pt"],[9,"9 pt"]],()=>S.sm,v=>S.sm=v);
+  seg("winSeg",[["full","Full scan"],["xanes","XANES"],["wl","Edge"]].concat(S.win==="custom"?[["custom","Custom"]]:[]),()=>S.win,v=>{if(WINS.abs[v])setWin(v);});
+  $("gapWrap").hidden=S.lay!=="stack";}
+
+/* ---------- library ---------- */
+function spark(r){const w=64,h=24;let d="",pen=false;const top=r.wl?r.wl.height:1,a=r.e0-12,span=52;for(let i=0;i<r.x.length;i++){const e=r.x[i];if(e<a||e>a+span)continue;d+=(pen?"L":"M")+((e-a)/span*w).toFixed(1)+" "+(h-2-Math.max(0,r.y[i])/top*(h-4)).toFixed(1);pen=true;}return'<svg class="spark" viewBox="0 0 64 24" aria-hidden="true"><path d="'+d+'"/></svg>';}
+function matches(r){if(S.fac!=="all"&&r.facility!==S.fac)return false;if(!S.q)return true;const hay=(r.compound+" "+r.formula+" "+r.id+" "+r.facility+" "+r.beamline+" "+r.bl+" "+r.authors+" "+r.temp+" "+r.date).toLowerCase();return S.q.toLowerCase().split(/\s+/).every(t=>hay.includes(t));}
+function renderList(){let h="";GROUPS.forEach(([g,title])=>{const names=Object.keys(CMP).filter(n=>CMP[n][0].group===g&&CMP[n].some(matches));if(!names.length)return;
+  h+='<div class="grp"><span>'+esc(title)+' · '+names.length+'</span><button type="button" data-plot="'+g+'">Plot one each</button></div>';
+  names.forEach(n=>{const all=CMP[n].filter(matches),open=S.open.has(n)||!!S.q,shown=open?all:all.filter((r,i)=>i<2||S.pins.has(r.id));
+    h+='<div class="cmp"><b>'+esc(n)+'</b><span>'+chem(CMP[n][0].formula)+'</span></div>';
+    shown.forEach(r=>{const on=S.pins.has(r.id);h+='<button type="button" class="row" data-id="'+r.id+'" aria-pressed="'+on+'" title="'+(on?"Remove from plot":"Add to plot")+'"><span class="dot"'+(on?' style="background:'+col(S.pins.get(r.id))+'"':'')+'></span>'+spark(r)+'<span><span class="rl">'+esc(r.bl)+(r.bl.indexOf(r.facility)<0?', '+esc(r.facility):'')+' · '+esc(r.temp)+'</span><span class="rf">'+esc(r.date)+' · <span class="num">'+esc(r.id)+'</span></span></span></button>';});
+    if(!S.q&&all.length>2)h+='<button type="button" class="more" data-more="'+esc(n)+'">'+(open?"Show fewer":"Show all "+all.length)+'</button>';});});
+  $("list").innerHTML=h||'<div class="lib-empty">No spectrum matches. Clear the search or the facility filter.</div>';}
+function freeSlot(){const used=new Set(S.pins.values());for(let i=0;i<8;i++)if(!used.has(i))return i;return -1;}
+function toggle(id){$("limit").hidden=true;if(S.pins.has(id))S.pins.delete(id);else{const s=freeSlot();if(s<0){$("limit").hidden=false;S.focus=id;renderAll();return;}S.pins.set(id,s);}S.focus=id;S.fit=null;renderAll();}
+
+/* ---------- legend, table, detail ---------- */
+const src=r=>r.doi?'<a href="'+esc(r.doi)+'">'+esc(r.authors.split(/[;,]/)[0].trim())+(/[;,]/.test(r.authors)?" et al.":"")+'</a>':esc(r.authors);
+function renderLegend(){let h="";pinned().forEach(([id,slot])=>{h+='<span class="chip"><span class="sw" style="background:'+col(slot)+'"></span><button type="button" class="name" data-focus="'+id+'">'+esc(BY[id].label)+'</button><button type="button" data-rm="'+id+'" aria-label="Remove '+esc(BY[id].label)+'">×</button></span>';});
+  if(S.user)h+='<span class="chip" style="padding-right:10px"><span class="sw" style="background:var(--ink)"></span>'+esc(S.user.label)+'</span>';
+  if(S.user&&S.fit&&S.eax==="abs")h+='<span class="chip" style="padding-right:10px"><span class="sw" style="background:repeating-linear-gradient(90deg,var(--ink2) 0 4px,transparent 4px 7px)"></span>Fit</span>';
+  $("legend").innerHTML=h;}
+function renderTable(){let h="";pinned().forEach(([id,slot])=>{const r=BY[id];
+  h+='<tr><td><span class="sw" style="background:'+col(slot)+'"></span></td><td><button type="button" class="name" style="font-weight:500" data-focus="'+id+'">'+esc(r.label)+'</button></td><td>'+chem(r.formula)+'</td><td>'+esc(r.facility)+' '+esc(r.beamline)+'</td><td>'+esc(r.temp)+'</td><td class="num">'+r.e0.toFixed(1)+'</td><td class="num">'+(r.wl?r.wl.pos.toFixed(1):"")+'</td><td class="num">'+(r.wl?r.wl.height.toFixed(2):"")+'</td><td class="num">'+r.x.length+'</td><td>'+src(r)+'</td><td><button type="button" class="btn" data-rm="'+id+'">Remove</button></td></tr>';});
+  $("tbody").innerHTML=h||'<tr><td colspan="11" style="color:var(--ink2)">Nothing plotted yet.</td></tr>';}
+function renderDetail(){const r=BY[S.focus];if(!r){$("detail").innerHTML="";return;}const on=S.pins.has(r.id),f=(k,v)=>v?'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>':'';
+  $("detail").innerHTML='<div class="dh"><div><h2>'+esc(r.compound)+' <small class="num">'+esc(r.id)+'</small></h2><div class="f">'+chem(r.formula)+'</div></div><button type="button" class="btn'+(on?'':' primary')+'" data-id="'+r.id+'">'+(on?"Remove from plot":"Add to plot")+'</button></div>'
+  +(r.note?'<p class="note"><b>Note.</b> '+esc(r.note)+'</p>':'')+'<dl>'+f("Facility and beamline",esc(r.facility)+', '+esc(r.beamline))+f("Scan mode","Transmission, "+esc(r.detector.toLowerCase()))+f("Monochromator",esc(r.mono))+f("Sample temperature",esc(r.temp))+f("Preparation",esc(r.prep))+f("Scan date",esc(r.date)+' ('+esc(r.scan)+')')+f("Reference sample",esc(r.sref))+f("Reference channel in the file",r.hasRef?"Yes, not used here":"No")
+  +f("Authors",esc(r.authors))+f("Affiliation",esc(r.affil))+f("DOI",r.doi?'<a href="'+esc(r.doi)+'">'+esc(r.doi.replace("https://doi.org/",""))+'</a>':'')+f("Licence",esc(r.license))
+  +f("E0 and edge step, measured here",'<span class="num">'+r.e0.toFixed(1)+' eV</span>, raw step <span class="num">'+r.step.toFixed(3)+'</span>')+f("White line, measured here",r.wl?'<span class="num">'+r.wl.pos.toFixed(1)+' eV</span>, height <span class="num">'+r.wl.height.toFixed(2)+'</span>':'')+f("Energy range",'<span class="num">'+r.x[0].toFixed(1)+'–'+r.x[r.x.length-1].toFixed(1)+' eV</span>, '+r.x.length+' points')
+  +f("Measured file",'Search for <span class="num">'+esc(r.id)+'</span> in the <a href="https://xasdb.lightsource.ca/">CLS XAS Database</a>')+'</dl>';}
+
+/* ---------- your spectrum and fit ---------- */
+function parseUser(text,label){const xs=[],ys=[];text.split(/\r?\n/).forEach(l=>{const t=l.trim();if(!t||/^[#%;!A-Za-z]/.test(t))return;const p=t.split(/[\s,;]+/).map(Number);if(p.length>=2&&isFinite(p[0])&&isFinite(p[1])){xs.push(p[0]);ys.push(p[1]);}});
+  if(xs.length<10){$("umsg").textContent="Could not read at least 10 rows of two numeric columns. Check the pasted text.";S.user=null;S.fit=null;return;}
+  const o=xs.map((v,i)=>i).sort((a,b)=>xs[a]-xs[b]),sh=parseFloat($("ushift").value)||0,x=Float64Array.from(o,i=>xs[i]+sh),y=Float64Array.from(o,i=>ys[i]);
+  const wl=whiteLine(x,y),e0=edgeE0(x,y);S.user={x,y,raw:text,label:label||"Your spectrum",peak:wl?wl.height:1,e0};S.fit=null;
+  const inRange=x[x.length-1]>11800&&x[0]<12000;$("umsg").textContent=inRange?"Read "+x.length+" points from "+x[0].toFixed(1)+" to "+x[x.length-1].toFixed(1)+" eV"+(e0!==null?"; E0 at "+e0.toFixed(1)+" eV":"")+(wl?", white line at "+wl.pos.toFixed(1)+" eV.":"."):"Read "+x.length+" points, but none fall near the arsenic K-edge (11867 eV). Is the first column energy in eV?";}
+function demo(){const a=CMP["Scorodite"][0],b=CMP["Arsenite Adsorbed on Ferrihydrite"][0];let seed=20261207;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  let t="# Synthetic demo: 0.5 scorodite ("+a.id+") + 0.5 arsenite adsorbed on ferrihydrite ("+b.id+") + Gaussian noise (sd 0.01)\n";for(let i=0;i<a.x.length;i++){const v=interp(b.x,b.y,a.x[i]);if(isNaN(v))continue;const g=Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());t+=a.x[i].toFixed(3)+" "+(0.5*a.y[i]+0.5*v+0.01*g).toFixed(4)+"\n";}
+  $("udata").value=t;$("ushift").value=0;parseUser(t,"Synthetic demo mixture");[a,b].forEach(r=>{if(!S.pins.has(r.id)){const s=freeSlot();if(s>=0)S.pins.set(r.id,s);}});}
+function runFit(){const out=$("fitOut");if(!S.user){out.textContent="Paste or open a spectrum first, or load the synthetic demo mixture.";return;}if(S.eax!=="abs"){out.textContent="Switch the energy axis to As deposited to fit. The fit works on absolute energies.";return;}const refs=pinned().map(e=>BY[e[0]]);if(!refs.length){out.textContent="Plot at least one reference spectrum to fit with.";return;}
+  const u=S.user,[lo,hi]=S.xwin,xi=[],b=[];for(let i=0;i<u.x.length;i++){const e=u.x[i];if(e<lo||e>hi)continue;if(refs.some(r=>e<r.x[0]||e>r.x[r.x.length-1]))continue;xi.push(e);b.push(u.y[i]);}
+  if(xi.length<refs.length+5){out.textContent="Too few points of your spectrum fall inside the energy window shown in the plot.";return;}
+  const cols=refs.map(r=>xi.map(e=>interp(r.x,r.y,e))),res=nnls(cols,b),sum=res.w.reduce((a,c)=>a+c,0),fy=xi.map((e,i)=>res.w.reduce((a,w,j)=>a+w*cols[j][i],0));
+  S.fit={x:Float64Array.from(xi),y:Float64Array.from(fy)};
+  let h='<div class="scroll"><table><thead><tr><th>Reference</th><th class="num">Weight</th><th class="num">Share of sum</th></tr></thead><tbody>';
+  refs.forEach((r,j)=>{h+='<tr><td><span class="sw" style="background:'+col(S.pins.get(r.id))+'"></span> '+esc(r.label)+'</td><td class="num">'+res.w[j].toFixed(3)+'</td><td class="num">'+(sum>0?(100*res.w[j]/sum).toFixed(1)+" %":"")+'</td></tr>';});
+  h+='</tbody></table></div><p class="muted" style="margin:8px 0 0">Sum of weights <span class="num">'+sum.toFixed(3)+'</span>. R-factor <span class="num">'+(res.rss/res.tss).toExponential(2)+'</span> over <span class="num">'+xi.length+'</span> points, '+lo.toFixed(1)+'–'+hi.toFixed(1)+' eV. Fitted in normalized μ(E), whatever the plot shows. Changing the references or the window clears the fit.</p>';
+  out.innerHTML=h;renderAll(true);}
+
+/* ---------- copy ---------- */
+function csv(){const ser=activeSeries();let t="# CLS XAS Database, arsenic K-edge, CC BY 4.0, normalized. Signal: "+yLabel().replace(", offset for clarity","")+". Energy: "+(S.eax==="rel"?"relative to E0":"as deposited")+". Smoothing: "+(S.sm?S.sm+"-point Savitzky-Golay":"off")+"\nspectrum,energy_eV,value\n";
+  ser.forEach(s=>{for(let i=0;i<s.x.length;i++)t+='"'+s.label+'",'+s.x[i].toFixed(3)+","+s.y[i].toFixed(5)+"\n";});return t;}
+
+/* ---------- render ---------- */
+function save(){try{localStorage.setItem("cls-as-v1",JSON.stringify({pins:[...S.pins.entries()],sig:S.sig,scale:S.scale,lay:S.lay,sm:S.sm,eax:S.eax,win:S.win==="custom"?"xanes":S.win}));}catch(e){}}
+function renderAll(keepFit){if(!keepFit&&!S.fit&&$("fitOut").querySelector("table"))$("fitOut").textContent="The fit was cleared because the references or the window changed. Run it again.";
+  controls();renderList();draw();renderLegend();renderTable();renderDetail();save();}
+function bind(){$("q").addEventListener("input",ev=>{S.q=ev.target.value.trim();renderList();});
+  $("list").addEventListener("click",ev=>{const p=ev.target.closest("[data-plot]");if(p){S.pins.clear();Object.keys(CMP).filter(n=>CMP[n][0].group===p.dataset.plot).map(n=>CMP[n].find(matches)).filter(Boolean).slice(0,8).forEach((r,i)=>S.pins.set(r.id,i));S.fit=null;$("limit").hidden=true;renderAll();return;}
+    const mo=ev.target.closest("[data-more]");if(mo){const n=mo.dataset.more;if(S.open.has(n))S.open.delete(n);else S.open.add(n);renderList();return;}const b=ev.target.closest("[data-id]");if(b)toggle(b.dataset.id);});
+  document.querySelector("main").addEventListener("click",ev=>{const rm=ev.target.closest("[data-rm]");if(rm){toggle(rm.dataset.rm);return;}const fo=ev.target.closest("[data-focus]");if(fo){S.focus=fo.dataset.focus;renderDetail();$("detail").scrollIntoView({block:"nearest",behavior:"smooth"});return;}const ad=ev.target.closest("#detail [data-id]");if(ad)toggle(ad.dataset.id);});
+  $("gap").addEventListener("input",ev=>{S.gap=+ev.target.value;draw();});
+  $("udata").addEventListener("input",ev=>{if(ev.target.value.trim()){parseUser(ev.target.value);}else{S.user=null;S.fit=null;}renderAll();});
+  $("ushift").addEventListener("input",()=>{if(S.user){parseUser(S.user.raw,S.user.label);renderAll();}});
+  $("ufile").addEventListener("change",ev=>{const f=ev.target.files[0];if(!f)return;f.text().then(t=>{$("udata").value=t;parseUser(t,f.name);renderAll();});});
+  $("udemo").addEventListener("click",()=>{demo();renderAll();});
+  $("uclear").addEventListener("click",()=>{S.user=null;S.fit=null;$("udata").value="";$("ufile").value="";$("umsg").textContent="Cleared.";$("fitOut").textContent="Paste or open a spectrum, then fit it with the plotted references.";renderAll(true);});
+  $("fitBtn").addEventListener("click",runFit);
+  $("copy").addEventListener("click",()=>{const t=csv(),msg=$("copyMsg"),box=$("csvOut");const fallback=()=>{box.hidden=false;box.value=t;box.select();msg.textContent="Copying was blocked. Select the text below and copy it.";};
+    try{navigator.clipboard.writeText(t).then(()=>{msg.textContent="Copied "+(t.split("\n").length-3)+" rows.";},fallback);}catch(e){fallback();}});
+  bindChart();}
+fetch("data.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{DB=d.map(r=>{const x=Float64Array.from(r.e,v=>v/1000),y=Float64Array.from(r.mu,v=>v/10000);return Object.assign(r,{x,y,xr:Float64Array.from(x,v=>v-r.e0),wl:whiteLine(x,y)});});
+  DB.forEach(r=>{BY[r.id]=r;(CMP[r.compound]=CMP[r.compound]||[]).push(r);});
+  let st=null;try{st=JSON.parse(localStorage.getItem("cls-as-v1"));}catch(e){}
+  if(st&&Array.isArray(st.pins)&&st.pins.length){st.pins.forEach(p=>{if(BY[p[0]]&&p[1]>=0&&p[1]<8)S.pins.set(p[0],p[1]);});["sig","scale","lay","sm","eax"].forEach(k=>{if(st[k]!==undefined)S[k]=st[k];});if(S.eax!=="rel")S.eax="abs";if(WINS.abs[st.win])setWin(st.win);else setWin("xanes");}
+  else["Scorodite","Arsenite Adsorbed on Ferrihydrite","Orpiment","Arsenopyrite","Dimethylarsinic Acid"].forEach((n,i)=>S.pins.set(CMP[n][0].id,i));
+  S.focus=pinned().length?pinned()[0][0]:DB[0].id;
+  $("f-n").textContent=DB.length;$("f-c").textContent=Object.keys(CMP).length;$("f-fac").innerHTML=FACS.map(f=>f+" <b>"+DB.filter(r=>r.facility===f).length+"</b>").join(", ");
+  bind();renderAll();window.__xas={S,DB,BY,CMP,renderAll};
+}).catch(e=>{$("list").innerHTML='<div class="lib-empty">The spectra could not be loaded ('+esc(e.message)+'). Reload the page to try again.</div>';});
+})();
+</script>
+</body>
+</html>
